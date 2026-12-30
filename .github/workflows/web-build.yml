@@ -1,0 +1,60 @@
+name: Build PokeRecomp for Safari
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download project archive
+        uses: actions/checkout@v4
+
+      - name: Extract project
+        run: |
+          unzip pokerecomp-web-port.zip
+          PROJECT_FILE=$(find . -name project.godot -print -quit)
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "Could not find project.godot"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
+
+      - name: Install Godot
+        run: |
+          wget -q https://github.com/godotengine/godot-builds/releases/download/4.8-dev7/Godot_v4.8-dev7_linux.x86_64.zip
+          unzip Godot_v4.8-dev7_linux.x86_64.zip
+          sudo mv Godot_v4.8-dev7_linux.x86_64 /usr/local/bin/godot
+          sudo chmod +x /usr/local/bin/godot
+
+      - name: Install export templates
+        run: |
+          wget -q https://github.com/godotengine/godot-builds/releases/download/4.8-dev7/Godot_v4.8-dev7_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/4.8.dev7
+          unzip -q Godot_v4.8-dev7_export_templates.tpz -d templates
+          cp -r templates/templates/* ~/.local/share/godot/export_templates/4.8.dev7/
+
+      - name: Export web version
+        run: |
+          mkdir -p builds/web
+          godot --headless --path "$PROJECT_DIR" --export-release "Web (Safari / iPad / iPhone)" "$GITHUB_WORKSPACE/builds/web/index.html"
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: builds/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - name: Publish website
+        uses: actions/deploy-pages@v4
